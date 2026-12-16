@@ -9,7 +9,7 @@ const metrics = {
   vgs_abs_v:['|VGS|','V',1], vdsat:['VDSAT','V',1], vth:['Vth','V',1], region:['region','',1]
 };
 const keys=['process','device','l_um','w_um','vds_abs_v','body_reverse_v','corner','temperature_c'];
-const colors=['#18795e','#cf8639','#6583b8','#a66b95','#7b9560','#b4685a'];
+const colors=['#007f80','#e47532','#485fce','#a551ab','#82a12e','#bc4662','#2e91cc','#98643b','#6d55ac','#437a49','#ad8517','#41506e'];
 let dataset=null, current=null, solutions=[], plotted=[];
 const processes=new Map();
 let comparisonCurves=[];
@@ -34,7 +34,7 @@ function renderComparisons() {
   if(dataset){
     const corners=[...new Set(dataset.curves.map(c=>c.conditions.corner))].join('、');
     const temps=[...new Set(dataset.curves.map(c=>c.conditions.temperature_c))].join('、');
-    $('comparison-coverage').textContent=`当前数据覆盖工艺角 ${corners}，温度 ${temps} °C。导入包含更多条件的缓存后可添加相应曲线。`;
+    $('comparison-coverage').textContent=`数据覆盖 · ${corners} / ${temps} °C`;
   }
 }
 $('pin-curve').addEventListener('click',()=>{
@@ -68,7 +68,7 @@ function cascade(start=0){
     $('counts').textContent=`${selected.curves.length} 条曲线 · ${selected.curves.reduce((n,c)=>n+c.rows.length,0).toLocaleString()} 个扫描点`;
     $('date').textContent=selected.created_utc?`缓存生成于 ${selected.created_utc.slice(0,10)}`:'';
   }
-  $('hover').textContent='移动到曲线上查看扫描点';
+
   draw();
 }
 keys.forEach((k,i)=>$(k).addEventListener('change',()=>cascade(i+1)));
@@ -80,6 +80,7 @@ function load(data){
 }
 function svgEl(name,attrs={},text){const e=document.createElementNS('http://www.w3.org/2000/svg',name);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(text!==undefined)e.textContent=text;return e;}
 function draw(){
+  $('hover').textContent='移动查看读数，点击固定，再次点击解除';
   const box=$('chart');box.replaceChildren();$('legend').replaceChildren();plotted=[];
   if(!current){const e=document.createElement('div');e.className='empty';e.textContent='请导入由独立仿真脚本生成的 dataset.json';box.append(e);return;}
   const ykey=$('metric').value;
@@ -107,7 +108,7 @@ function draw(){
   const [ylow,yhigh]=GmidCore.extent(all,yval);
   const xa=GmidCore.axisTicks(xlow,xhigh,xlog),ya=GmidCore.axisTicks(ylow,yhigh,log);
   if(!xa||!ya){box.textContent='当前坐标范围不可用。对数坐标需要正数。';return;}
-  const W=940,H=370,left=85,right=22,top=23,bottom=57;
+  const W=Math.max(300,box.clientWidth),H=Math.min(430,Math.max(310,Math.round(W*.39))),left=W<500?69:85,right=24,top=18,bottom=54;
   const tx=value=>xlog?Math.log10(value):value;
   const ty=value=>log?Math.log10(value):value;
   const sx=value=>left+(tx(value)-tx(xa.min))/(tx(xa.max)-tx(xa.min))*(W-left-right);
@@ -115,33 +116,104 @@ function draw(){
   const svg=svgEl('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':$('plot-title').textContent,xmlns:'http://www.w3.org/2000/svg'});
   svg.append(svgEl('rect',{width:W,height:H,fill:'white'}));
   for(const tick of ya.ticks){
-    svg.append(svgEl('line',{x1:left,x2:W-right,y1:sy(tick),y2:sy(tick),stroke:'#edf1ec'}));
-    svg.append(svgEl('text',{x:left-12,y:sy(tick)+4,'text-anchor':'end',fill:'#7a8980','font-size':11},fmt(tick)));
+    svg.append(svgEl('line',{x1:left,x2:W-right,y1:sy(tick),y2:sy(tick),stroke:'#e5ecf2'}));
+    svg.append(svgEl('text',{x:left-12,y:sy(tick)+4,'text-anchor':'end',fill:'#566a80','font-size':11},fmt(tick)));
   }
-  for(const tick of xa.ticks){
-    svg.append(svgEl('line',{x1:sx(tick),x2:sx(tick),y1:top,y2:H-bottom,stroke:'#edf1ec'}));
-    svg.append(svgEl('text',{x:sx(tick),y:H-bottom+23,'text-anchor':'middle',fill:'#7a8980','font-size':11},fmt(tick)));
+  for(const [i,tick] of xa.ticks.entries()){
+    if(i % Math.ceil(xa.ticks.length*46/(W-left-right))) continue;
+    svg.append(svgEl('line',{x1:sx(tick),x2:sx(tick),y1:top,y2:H-bottom,stroke:'#e5ecf2'}));
+    svg.append(svgEl('text',{x:sx(tick),y:H-bottom+23,'text-anchor':'middle',fill:'#566a80','font-size':11},fmt(tick)));
   }
-  svg.append(svgEl('text',{x:(W+left-right)/2,y:H-9,'text-anchor':'middle',fill:'#60766b','font-size':12},`${xm[0]} [${xm[1]}]${xlog?' · log':''}`));
-  svg.append(svgEl('text',{transform:`translate(17 ${H/2}) rotate(-90)`,'text-anchor':'middle',fill:'#60766b','font-size':12},`${ym[0]} [${ym[1]}]${log?' · log':''}`));
+  svg.append(svgEl('text',{x:(W+left-right)/2,y:H-9,'text-anchor':'middle',fill:'#374b64','font-size':12},`${xm[0]} [${xm[1]}]${xlog?' · log':''}`));
+  svg.append(svgEl('text',{transform:`translate(17 ${H/2}) rotate(-90)`,'text-anchor':'middle',fill:'#374b64','font-size':12},`${ym[0]} [${ym[1]}]${log?' · log':''}`));
   curves.forEach((c,index)=>{
     let d='',pen=false;const color=colors[index%colors.length];
     c.rows.forEach(r=>{if(!valid(r)){pen=false;return;}const x=sx(r[xkey]*xm[2]),y=sy(yval(r));d+=`${pen?'L':'M'}${x.toFixed(2)},${y.toFixed(2)} `;pen=true;plotted.push({x,y,r,c});});
     svg.append(svgEl('path',{d,fill:'none',stroke:color,'stroke-width':c===current?2.8:1.8,'stroke-linejoin':'round'}));
     const legend=document.createElement('span');legend.style.setProperty('--color',color);const comparisonIndex=comparisonCurves.findIndex(curve=>curveIdentity(curve)===curveIdentity(c));
     const currentMatch=curveIdentity(c)===curveIdentity(current);
-    const group=currentMatch?'当前组合':comparisonIndex>=0?`对比组${comparisonIndex+1}`:`L = ${c.conditions.l_um} µm`;
+    const group=currentMatch?`当前 · L = ${c.conditions.l_um} µm`:comparisonIndex>=0?`对比组${comparisonIndex+1}`:`L = ${c.conditions.l_um} µm`;
     legend.textContent=roMode?`${group} · gm/Id=${c.familyGmid}${c.familyBranch?' · 分支'+(c.familyBranch+1):''}`:group;
     legend.title=curveLabel(c);$('legend').append(legend);
   });
-  (roMode?[]:solutions).filter(valid).forEach(r=>svg.append(svgEl('circle',{cx:sx(r[xkey]*xm[2]),cy:sy(yval(r)),r:6,fill:'#fff',stroke:'#163f31','stroke-width':2.5})));
-  const hoverDot=svgEl('circle',{r:4,fill:'#244e3a',visibility:'hidden'});svg.append(hoverDot);
-  svg.addEventListener('pointermove',e=>{const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const pos=pt.matrixTransform(svg.getScreenCTM().inverse());let best=null,dist=Infinity;for(const p of plotted){const d=(p.x-pos.x)**2+(p.y-pos.y)**2;if(d<dist){dist=d;best=p;}}if(best){hoverDot.setAttribute('cx',best.x);hoverDot.setAttribute('cy',best.y);hoverDot.setAttribute('visibility','visible');$('hover').textContent=`${curveLabel(best.c)}${roMode?` · gm/Id ${best.c.familyGmid} · 估算 W ${fmt(best.r.w_um)} µm`:""} · ${xm[0]} ${fmt(best.r[xkey]*xm[2])} ${xm[1]} · ${ym[0]} ${fmt(best.r[ykey]*ym[2])} ${ym[1]}`;}});
-  svg.addEventListener('pointerleave',()=>hoverDot.setAttribute('visibility','hidden'));
+  (roMode?[]:solutions).filter(valid).forEach(r=>svg.append(svgEl('circle',{cx:sx(r[xkey]*xm[2]),cy:sy(yval(r)),r:6,fill:'#fff',stroke:'#ef732b','stroke-width':2.5})));
+  const hoverDot=svgEl('circle',{r:4,fill:'#123650',visibility:'hidden'});svg.append(hoverDot);
+  let previous=null,locked=false;
+  const guide=svgEl('line',{y1:top,y2:H-bottom,stroke:'#66849a','stroke-dasharray':'4 4',visibility:'hidden'});
+  svg.insertBefore(guide,hoverDot);
+  function inspect(e){
+    const pt=svg.createSVGPoint();
+    pt.x=e.clientX;pt.y=e.clientY;
+    const pos=pt.matrixTransform(svg.getScreenCTM().inverse());
+    const ratio=(pos.x-left)/(W-left-right);
+    const x=tx(xa.min)+ratio*(tx(xa.max)-tx(xa.min));
+    const target=Math.round(xlog?10**x:x);
+    let best=null,dist=Infinity;
+    function consider(p){
+      const d=(p.x-pos.x)**2+(p.y-pos.y)**2;
+      if(d<dist){dist=d;best=p;}
+    }
+    if($('snap').checked && (!xlog||target>0) && Math.abs(sx(target)-pos.x)<=8){
+      for(const c of curves){
+        for(const r of GmidCore.lookup(c.rows,xkey,target/xm[2])){
+          if(valid(r))consider({x:sx(target),y:sy(yval(r)),r,c});
+        }
+      }
+    }
+    if(!best)for(const p of plotted)consider(p);
+    if(!best)return;
+    for(const el of [guide,hoverDot])el.setAttribute('visibility','visible');
+    guide.setAttribute('x1',best.x);guide.setAttribute('x2',best.x);
+    hoverDot.setAttribute('cx',best.x);hoverDot.setAttribute('cy',best.y);
+    if(previous===best)return;
+    previous=best;
+    const color=colors[curves.indexOf(best.c)%colors.length];
+    hoverDot.setAttribute('fill',color);
+    const panel=$('hover');
+    panel.replaceChildren();
+    panel.style.setProperty('--trace',color);
+    for(const [axis,m,key] of [['X',xm,xkey],['Y',ym,ykey]]){
+      const cell=document.createElement('span');
+      cell.className='reading';
+      const label=document.createElement('small');
+      label.textContent=axis+'   '+m[0].split(' · ')[0];
+      const value=document.createElement('strong');
+      value.textContent=fmt(best.r[key]*m[2]);
+      const unit=document.createElement('em');
+      unit.textContent=m[1];
+      cell.append(label,value,unit);
+      panel.append(cell);
+    }
+    const c=best.c.conditions;
+    const tags=[c.process,c.device,'L '+c.l_um+' µm','W '+c.w_um+' µm','|VDS| '+c.vds_abs_v+' V','体偏置 '+c.body_reverse_v+' V',c.corner,c.temperature_c+' °C']
+      .filter((_,i)=>c[keys[i]]!==current.conditions[keys[i]]);
+    if(roMode)tags.push('gm/Id '+best.c.familyGmid+' 1/V','估算 W '+fmt(best.r.w_um)+' µm');
+    tags.unshift(best.r.interpolated?'线性插值':roMode?'宽度估算':'扫描点');
+    if(locked)tags.unshift('已固定');
+    if(tags.length){
+      const info=document.createElement('span');
+      info.className='differences';
+      for(const tag of tags){
+        const item=document.createElement('span');
+        item.textContent=tag;
+        info.append(item);
+      }
+      panel.append(info);
+    }
+  }
+  svg.addEventListener('pointermove',e=>{if(!locked)inspect(e);});
+  svg.addEventListener('click',e=>{
+    locked=!locked;
+    previous=null;
+    inspect(e);
+  });
+  svg.addEventListener('pointerleave',()=>{
+    if(!locked)for(const el of [guide,hoverDot])el.setAttribute('visibility','hidden');
+  });
   box.append(svg);
 }
 for(const id of ['ro-levels','ro-min','ro-max'])$(id).addEventListener('input',draw);
-for(const id of ['xmetric','compare','xscale','yscale'])$(id).addEventListener('change',draw);
+for(const id of ['snap','xmetric','compare','xscale','yscale'])$(id).addEventListener('change',draw);
 $('metric').addEventListener('change',()=>{if(['cgs','cgd','cds','ids'].includes($('metric').value))$('yscale').value='linear';draw();});
 function query(e){
   if(e)e.preventDefault();if(!current)return;
@@ -188,3 +260,13 @@ $('export-svg').addEventListener('click',()=>{const svg=$('chart').querySelector
 $('export-csv').addEventListener('click',()=>{if(current)download(GmidCore.curveCSV(current),'gmid-current-curve.csv','text/csv;charset=utf-8');});
 $('import').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{load(JSON.parse(await file.text()));}catch(err){notice('导入失败：'+err.message);}e.target.value='';});
 try{if(window.GMID_DATASETS?.length){for(const data of window.GMID_DATASETS)load(data);if(processes.has('tsmcN65')){$('process').value='tsmcN65';cascade(1);}}else if(window.GMID_DATA)load(window.GMID_DATA);else{draw();notice('未找到默认缓存。请先运行独立扫描脚本，或导入 dataset.json。');}}catch(err){notice('缓存加载失败：'+err.message);}
+
+$('filters').onclick=()=> $('filters').setAttribute('aria-expanded',String($('filters').getAttribute('aria-expanded')!=='true'));
+$('import').parentElement.onkeydown=e=>{
+  if(e.key==='Enter'||e.key===' '){e.preventDefault();$('import').click();}
+};
+let chartWidth=$('chart').clientWidth;
+new ResizeObserver(()=>{
+  const width=$('chart').clientWidth;
+  if(width!==chartWidth){chartWidth=width;requestAnimationFrame(draw);}
+}).observe($('chart'));
