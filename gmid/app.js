@@ -55,14 +55,15 @@ function cascade(start=0){
     const key=keys[i], el=$(key), old=el.value;
     const possible=GmidCore.selectCurves(dataset.curves,Object.fromEntries(keys.slice(0,i).map(k=>[k,$(k).value])));
     const values=[...new Set(possible.map(c=>c.conditions[key]))].sort((a,b)=>typeof a==='number'?a-b:String(a).localeCompare(String(b)));
-    el.replaceChildren(...values.map(v=>option(v)));
+    if(key==='device')values.sort((a,b)=>Number(a.endsWith('_LVT'))-Number(b.endsWith('_LVT')));
+    el.replaceChildren(...values.map(v=>option(v,key==='device'?v.replace('_LVT',' LVT'):v)));
     if(values.some(v=>String(v)===old))el.value=old;
   }
   current=candidates()[0]||null; solutions=[];
   $('readouts').replaceChildren();$('query-status').textContent='输入数值后查询，支持扫描范围内的线性插值。';
   $('model-tag').textContent=current?`${current.conditions.process} / ${current.conditions.model||current.conditions.device}`:'无数据';
   if(current){const c=current.conditions;$('conditions').textContent=`${c.device} · L ${c.l_um} µm · W ${c.w_um} µm · |VDS| ${c.vds_abs_v} V · 体偏置 ${c.body_reverse_v} V · ${c.corner} · ${c.temperature_c} °C`;}
-  const selected=processes.get($('process').value);
+  const selected=processes.get(current?.sourceProcess ?? $('process').value);
   if(selected){
     $('source').textContent=`${selected.source||'导入缓存'} / ${selected.model_revision||'版本未注明'}${selected.model_notes?' · '+selected.model_notes:''}`;
     $('counts').textContent=`${selected.curves.length} 条曲线 · ${selected.curves.reduce((n,c)=>n+c.rows.length,0).toLocaleString()} 个扫描点`;
@@ -74,9 +75,22 @@ function cascade(start=0){
 keys.forEach((k,i)=>$(k).addEventListener('change',()=>cascade(i+1)));
 function load(data){
   GmidCore.validate(data);processes.set(data.process,data);
-  dataset={curves:[...processes.values()].flatMap(d=>d.curves)};
-  comparisonCurves=comparisonCurves.filter(c=>c.conditions.process!==data.process);
-  notice('');cascade();$('process').value=data.process;cascade(1);renderComparisons();
+  // Keep the original cache format for imports and group LVT with N65 in the UI.
+  dataset={curves:[...processes.values()].flatMap(d=>d.curves.map(c=>{
+    if(d.process!=='tsmcN65_LVT')return c;
+    return {...c,sourceProcess:d.process,conditions:{...c.conditions,
+      process:'tsmcN65',device:c.conditions.device+'_LVT'}};
+  }))};
+  comparisonCurves=comparisonCurves.filter(c=>(c.sourceProcess??c.conditions.process)!==data.process);
+  notice('');cascade();
+  const lvt=data.process==='tsmcN65_LVT';
+  $('process').value=lvt?'tsmcN65':data.process;
+  cascade(1);
+  if(lvt||data.process==='tsmcN65'){
+    $('device').value=data.curves[0].conditions.device+(lvt?'_LVT':'');
+    cascade(2);
+  }
+  renderComparisons();
 }
 function svgEl(name,attrs={},text){const e=document.createElementNS('http://www.w3.org/2000/svg',name);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(text!==undefined)e.textContent=text;return e;}
 function draw(){
