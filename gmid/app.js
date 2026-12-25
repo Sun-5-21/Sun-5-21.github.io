@@ -73,20 +73,21 @@ function cascade(start=0){
   draw();
 }
 keys.forEach((k,i)=>$(k).addEventListener('change',()=>cascade(i+1)));
+const lvtProcesses=new Map([['tsmcN65_LVT','tsmcN65'],['GPDK045_LVT','GPDK045']]);
 function load(data){
   GmidCore.validate(data);processes.set(data.process,data);
-  // Keep the original cache format for imports and group LVT with N65 in the UI.
+  // Keep the original cache format for imports and group LVT with its base process in the UI.
   dataset={curves:[...processes.values()].flatMap(d=>d.curves.map(c=>{
-    if(d.process!=='tsmcN65_LVT')return c;
+    if(!lvtProcesses.has(d.process))return c;
     return {...c,sourceProcess:d.process,conditions:{...c.conditions,
-      process:'tsmcN65',device:c.conditions.device+'_LVT'}};
+      process:lvtProcesses.get(d.process),device:c.conditions.device+'_LVT'}};
   }))};
   comparisonCurves=comparisonCurves.filter(c=>(c.sourceProcess??c.conditions.process)!==data.process);
   notice('');cascade();
-  const lvt=data.process==='tsmcN65_LVT';
-  $('process').value=lvt?'tsmcN65':data.process;
+  const lvt=lvtProcesses.has(data.process);
+  $('process').value=lvtProcesses.get(data.process)??data.process;
   cascade(1);
-  if(lvt||data.process==='tsmcN65'){
+  if(lvt||[...lvtProcesses.values()].includes(data.process)){
     $('device').value=data.curves[0].conditions.device+(lvt?'_LVT':'');
     cascade(2);
   }
@@ -273,7 +274,7 @@ function download(text,name,type){const url=URL.createObjectURL(new Blob([text],
 $('export-svg').addEventListener('click',()=>{const svg=$('chart').querySelector('svg');if(svg)download(new XMLSerializer().serializeToString(svg),'gmid-curve.svg','image/svg+xml');});
 $('export-csv').addEventListener('click',()=>{if(current)download(GmidCore.curveCSV(current),'gmid-current-curve.csv','text/csv;charset=utf-8');});
 $('import').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{load(JSON.parse(await file.text()));}catch(err){notice('导入失败：'+err.message);}e.target.value='';});
-try{if(window.GMID_DATASETS?.length){for(const data of window.GMID_DATASETS)load(data);if(processes.has('tsmcN65')){$('process').value='tsmcN65';cascade(1);}}else if(window.GMID_DATA)load(window.GMID_DATA);else{draw();notice('未找到默认缓存。请先运行独立扫描脚本，或导入 dataset.json。');}}catch(err){notice('缓存加载失败：'+err.message);}
+try{if(window.GMID_DATASETS?.length){for(const data of window.GMID_DATASETS)load(data);if(processes.has('tsmcN65')){$('process').value='tsmcN65';$('device').value='NMOS';cascade(1);}}else if(window.GMID_DATA)load(window.GMID_DATA);else{draw();notice('未找到默认缓存。请先运行独立扫描脚本，或导入 dataset.json。');}}catch(err){notice('缓存加载失败：'+err.message);}
 
 $('filters').onclick=()=> $('filters').setAttribute('aria-expanded',String($('filters').getAttribute('aria-expanded')!=='true'));
 $('import').parentElement.onkeydown=e=>{
