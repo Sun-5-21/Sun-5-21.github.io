@@ -54,7 +54,7 @@ h2{font-size:21px}
 .chart svg{display:block;width:100%;font-family:"Segoe UI",sans-serif;cursor:crosshair}
 .legend,.comparison-panel{display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px}
 .legend{justify-content:center;font-size:13px;margin:10px 0 16px}
-.legend span:before{content:"";display:inline-block;width:21px;height:3px;background:var(--color);vertical-align:middle;margin-right:7px;border-radius:2px}
+.legend span:before{content:"";display:inline-block;width:21px;height:3px;background:var(--sample,var(--color));vertical-align:middle;margin-right:7px;border-radius:2px}
 .chart-foot{font-size:12px;background:#f4f8fb;padding:9px 12px;border-radius:7px}
 #hover{color:#14646c}
 .chart-foot>span+span{flex-shrink:0}

@@ -9,10 +9,17 @@ const metrics = {
   vgs_abs_v:['|VGS|','V',1], vdsat:['VDSAT','V',1], vth:['Vth','V',1], region:['region','',1]
 };
 const keys=['process','device','l_um','w_um','vds_abs_v','body_reverse_v','corner','temperature_c'];
-const colors=['#007f80','#e47532','#485fce','#a551ab','#82a12e','#bc4662','#2e91cc','#98643b','#6d55ac','#437a49','#ad8517','#41506e'];
+const colors=['#007f80','#e47532','#485fce','#a551ab','#82a12e','#bc4662','#2e91cc','#98643b','#6d55ac','#437a49','#ad8517','#41506e','#b03882'];
 let dataset=null, current=null, solutions=[], plotted=[];
 const processes=new Map();
 let comparisonCurves=[];
+// Slot 0 belongs to the unpinned selection. Pinned slots survive reordering.
+function traceColor(c,index){
+  if(c.slot)return colors[c.slot];
+  const free=colors.filter((_,i)=>!comparisonCurves.some(p=>p.slot===i));
+  if(curveIdentity(c)===curveIdentity(current)&&c.familyGmid===undefined)return colors[0];
+  return free.length>1?free[1+index%(free.length-1)]:'hsl('+((index*137)%360)+',55%,40%)';
+}
 function curveLabel(curve) {
   const c=curve.conditions;
   return `${c.process} · ${c.device} · L ${c.l_um} µm · W ${c.w_um} µm · |VDS| ${c.vds_abs_v} V · 体偏置 ${c.body_reverse_v} V · ${c.corner} · ${c.temperature_c} °C`;
@@ -25,7 +32,8 @@ function renderComparisons() {
   list.replaceChildren();
   comparisonCurves.forEach((curve,index)=>{
     const row=document.createElement('div');row.className='comparison-row';
-    const text=document.createElement('span');text.textContent=`对比组${index+1} · ${curveLabel(curve)}`;
+    const text=document.createElement('span');text.textContent=`对比组${curve.slot} · ${curveLabel(curve)}`;
+    text.style.borderLeft='4px solid '+colors[curve.slot];text.style.paddingLeft='10px';
     const remove=document.createElement('button');remove.className='button secondary';
     remove.textContent='移除';remove.setAttribute('aria-label','移除 '+curveLabel(curve));
     remove.addEventListener('click',()=>{comparisonCurves.splice(index,1);renderComparisons();draw();});
@@ -41,7 +49,8 @@ $('pin-curve').addEventListener('click',()=>{
   if(!current)return;
   if(comparisonCurves.some(c=>curveIdentity(c)===curveIdentity(current)))return;
   if(comparisonCurves.length>=12){notice('最多添加 12 条对比曲线，请先移除部分曲线。');return;}
-  comparisonCurves.push(current);notice('');renderComparisons();draw();
+  const slot=colors.findIndex((_,i)=>i>0&&!comparisonCurves.some(c=>c.slot===i));
+  comparisonCurves.push({...current,slot});notice('');renderComparisons();draw();
 });
 $('clear-curves').addEventListener('click',()=>{comparisonCurves=[];renderComparisons();draw();});
 const fmt=v=>!GmidCore.finite(v)?'—':v===0?'0':Math.abs(v)>=1e5||Math.abs(v)<.001?v.toExponential(3):Number(v.toPrecision(5)).toString();
@@ -141,14 +150,24 @@ function draw(){
   }
   svg.append(svgEl('text',{x:(W+left-right)/2,y:H-9,'text-anchor':'middle',fill:'#374b64','font-size':12},`${xm[0]} [${xm[1]}]${xlog?' · log':''}`));
   svg.append(svgEl('text',{transform:`translate(17 ${H/2}) rotate(-90)`,'text-anchor':'middle',fill:'#374b64','font-size':12},`${ym[0]} [${ym[1]}]${log?' · log':''}`));
+  const patterns=['none','8 4','2 3','10 3 2 3','14 5','5 3','12 3 4 3','2 3 2 6'];
+  const families=[...new Set(curves.map(c=>c.familyGmid))];
   curves.forEach((c,index)=>{
-    let d='',pen=false;const color=colors[index%colors.length];
+    const dash=roMode&&c.slot?patterns[families.indexOf(c.familyGmid)]:'none';
+    let d='',pen=false;const color=traceColor(c,index);
     c.rows.forEach(r=>{if(!valid(r)){pen=false;return;}const x=sx(r[xkey]*xm[2]),y=sy(yval(r));d+=`${pen?'L':'M'}${x.toFixed(2)},${y.toFixed(2)} `;pen=true;plotted.push({x,y,r,c});});
-    svg.append(svgEl('path',{d,fill:'none',stroke:color,'stroke-width':c===current?2.8:1.8,'stroke-linejoin':'round'}));
-    const legend=document.createElement('span');legend.style.setProperty('--color',color);const comparisonIndex=comparisonCurves.findIndex(curve=>curveIdentity(curve)===curveIdentity(c));
+    svg.append(svgEl('path',{d,fill:'none',stroke:color,'stroke-dasharray':dash,'stroke-width':curveIdentity(c)===curveIdentity(current)?2.8:1.8,'stroke-linejoin':'round'}));
+    const legend=document.createElement('span');legend.style.setProperty('--color',color);
     const currentMatch=curveIdentity(c)===curveIdentity(current);
-    const group=currentMatch?`当前 · L = ${c.conditions.l_um} µm`:comparisonIndex>=0?`对比组${comparisonIndex+1}`:`L = ${c.conditions.l_um} µm`;
+    const group=c.slot?`对比组${c.slot}${currentMatch?' · 当前':''}`:currentMatch?`当前 · L = ${c.conditions.l_um} µm`:`L = ${c.conditions.l_um} µm`;
     legend.textContent=roMode?`${group} · gm/Id=${c.familyGmid}${c.familyBranch?' · 分支'+(c.familyBranch+1):''}`:group;
+    if(dash!=='none'){
+      legend.style.setProperty('--sample','repeating-linear-gradient(to right,'+
+        dash.split(' ').map((n,i,parts)=>{
+          const start=parts.slice(0,i).reduce((sum,v)=>sum+Number(v),0);
+          return (i%2?'transparent':color)+' '+start+'px '+(start+Number(n))+'px';
+        }).join(',')+')');
+    }
     legend.title=curveLabel(c);$('legend').append(legend);
   });
   (roMode?[]:solutions).filter(valid).forEach(r=>svg.append(svgEl('circle',{cx:sx(r[xkey]*xm[2]),cy:sy(yval(r)),r:6,fill:'#fff',stroke:'#ef732b','stroke-width':2.5})));
@@ -182,7 +201,7 @@ function draw(){
     hoverDot.setAttribute('cx',best.x);hoverDot.setAttribute('cy',best.y);
     if(previous===best)return;
     previous=best;
-    const color=colors[curves.indexOf(best.c)%colors.length];
+    const color=traceColor(best.c,curves.indexOf(best.c));
     hoverDot.setAttribute('fill',color);
     const panel=$('hover');
     panel.replaceChildren();
